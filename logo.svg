@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" role="img" aria-labelledby="title">
+  <title id="title">شعار شيفروليتي</title>
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".42" stop-color="#f6c64f"/><stop offset="1" stop-color="#b87918"/></linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#aeb8c5"/><stop offset="1" stop-color="#596575"/></linearGradient>
+  </defs>
+  <path d="M24 55h90V24h92v31h90v70h-90v31h-92v-31H24z" fill="url(#silver)" stroke="#596575" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M34 64h90V34h72v30h90v52h-90v30h-72v-30H34z" fill="url(#gold)" stroke="#fff0b4" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M34 64h90v-8h-90zm162 0h90v-8h-90z" fill="#fff" opacity=".55"/>
+</svg>
