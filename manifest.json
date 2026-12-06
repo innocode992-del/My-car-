@@ -1,0 +1,22 @@
+{
+  "id": "./",
+  "name": "CHEVROLETY",
+  "short_name": "CHEVROLETY",
+  "description": "تطبيق إدارة ومراقبة سيارة Chevrolet Aveo 2015 — عدادات OBD-II وخريطة GPS وصيانة ووقود.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#080d16",
+  "theme_color": "#080d16",
+  "categories": ["automotive", "utilities"],
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
