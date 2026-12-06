@@ -379,3 +379,39 @@ img,svg,iframe,video{max-width:100%}
 }
 
 .hero-car-wrap.img-failed .hero-car-fallback{display:grid;place-items:center;width:100%;min-height:160px;opacity:.5}
+
+/* شريط تنبيهات الحساسات */
+.alarm-bar{position:sticky;top:calc(86px + env(safe-area-inset-top));z-index:11;margin:10px clamp(14px,2.5vw,30px) 0;padding:12px 14px;border-radius:16px;border:2px solid var(--gold);background:#3a2a07f2;color:#ffe9b0;display:grid;gap:10px;box-shadow:0 10px 30px #000a}
+.alarm-bar[hidden]{display:none}
+.alarm-bar.danger{border-color:var(--red);background:#4b1019f2;color:#ffd5d9}
+.alarm-bar.ringing{animation:alarmPulse 1.2s steps(2,end) infinite}
+@keyframes alarmPulse{50%{box-shadow:0 0 0 3px #ff4d5c88,0 10px 30px #000a}}
+.alarm-item{display:flex;gap:8px;align-items:flex-start;font-size:13px;font-weight:800;line-height:1.6}
+.alarm-item .ui-icon{margin-top:3px}
+.alarm-ack{width:100%;min-height:50px;font-size:15px}
+.alarm-quiet{font-size:11px;opacity:.85}
+.info-row.is-alarm{background:#ff4d5c1f;border-radius:10px;padding-inline:8px}
+.info-row.is-alarm strong{color:var(--red)}
+body.light .alarm-bar{background:#fff3cf;color:#5b3d00}
+body.light .alarm-bar.danger{background:#ffe0e3;color:#6b0f1a}
+@media(max-width:620px){.alarm-bar{top:calc(70px + env(safe-area-inset-top))}}
+@media(prefers-reduced-motion:reduce){.alarm-bar.ringing{animation:none!important}}
+
+/* ===== حسابي + حساسات العربية ===== */
+.account-panel{display:grid;gap:14px;max-width:560px}
+.account-panel .mod-field{display:grid;gap:6px}
+.account-panel .field{width:100%}
+.account-msg{min-height:1.4em;margin:0}
+.sensor-list{display:grid;gap:10px}
+.sensor-row{display:flex;align-items:center;gap:14px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}
+.sensor-icon{flex:none;display:grid;place-items:center;width:72px;height:72px;border-radius:12px;background:#fff;overflow:hidden}
+.sensor-icon img{width:64px;height:64px;object-fit:contain;display:block}
+.sensor-text{display:grid;gap:2px;min-width:0}
+.sensor-text strong{font-size:16px}
+.sensor-text small{color:var(--muted);direction:ltr;text-align:start}
+
+.sim-panel{display:grid;gap:12px}
+.sim-list{display:grid;gap:10px}
+.sim-row{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}
+.sim-row .btn{justify-content:flex-start;width:100%}
+.sim-row small{color:var(--muted);line-height:1.6}

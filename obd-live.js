@@ -10,10 +10,14 @@ const PIDS = {
   map:      { cmd: "010B", re: /410B([0-9A-F]{2})/, f: h => hex(h) },
   maf:      { cmd: "0110", re: /4110([0-9A-F]{4})/, f: h => hex(h) / 100 },
   voltage:  { cmd: "0142", re: /4142([0-9A-F]{4})/, f: h => hex(h) / 1000 },
-  fuel:     { cmd: "012F", re: /412F([0-9A-F]{2})/, f: h => hex(h) * 100 / 255 }
+  fuel:     { cmd: "012F", re: /412F([0-9A-F]{2})/, f: h => hex(h) * 100 / 255 },
+  stft:     { cmd: "0106", re: /4106([0-9A-F]{2})/, f: h => (hex(h) - 128) * 100 / 128 },
+  ltft:     { cmd: "0107", re: /4107([0-9A-F]{2})/, f: h => (hex(h) - 128) * 100 / 128 },
+  o2:       { cmd: "0114", re: /4114([0-9A-F]{2})/, f: h => hex(h) / 200 },
+  timing:   { cmd: "010E", re: /410E([0-9A-F]{2})/, f: h => hex(h) / 2 - 64 }
 };
 const FAST = ["rpm", "speed"];
-const SLOW = ["coolant", "voltage", "load", "throttle", "iat", "map", "maf", "fuel"];
+const SLOW = ["coolant", "voltage", "load", "throttle", "iat", "map", "maf", "fuel", "stft", "ltft", "o2", "timing"];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export function startLive(obd, { onData, onLost }) {

@@ -3,8 +3,11 @@ const STORAGE_KEY = "chevrolety-distance-v16";
 function load() {
   try {
     const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    if (value && typeof value === "object") return value;
+    if (value && typeof value === "object" && !Array.isArray(value)) return { ...fallbackData(), ...value };
   } catch (error) { console.warn("Distance data could not be loaded", error); }
+  return fallbackData();
+}
+function fallbackData() {
   return { active: false, startedAt: null, lastAt: null, distanceKm: 0, gpsDistanceKm: 0, gpsSamples: 0, speedSamples: 0, speedIntegralKm: 0, speedIntegralSeconds: 0, elapsedMs: 0, activeSince: null, lastSpeed: null, lastGPS: null, pausedAt: null };
 }
 

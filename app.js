@@ -1,16 +1,20 @@
 import * as mods from "./modules.js";
 import { SpeedFusion } from "./speed-fusion.js";
 import { ObdSpeedChannel } from "./speed-sources.js";
+import { AlarmEngine, RULES } from "./alarms.js";
 import { startLive } from "./obd-live.js";
 import { renderGaugeCard, updateGauges } from "./gauges.js";
 import { DistanceTracker } from "./distance-tracker.js";
 import { icon } from "./icons.js";
 import { OBDConnection } from "./obd-ble.js";
 import { TripTrack, PROVIDERS, embedUrl, openUrl, navigateUrl, meters } from "./map-trip.js";
+import { accountPage, accountSave, startAccountSync } from "./account.js";
+import { sensorsPage } from "./sensors.js";
+import { SCENARIOS, simPanel } from "./sim-tests.js";
 
 const TEXT = {
   brand: "شيفروليتي", english: "CHEVROLETY", subtitle: "لوحة تحكم السيارة الذكية — أفيو 2015",
-  pages: { dashboard: "الرئيسية", gauges: "عداداتي", obd: "اتصال أجهزة العربية", faults: "الأعطال", trips: "الرحلات", map: "الخريطة", notifications: "الإشعارات", maintenance: "الصيانة", fuelLog: "الوقود والمصروفات", analytics: "الإحصائيات", folder: "ملف السيارة", settings: "الإعدادات" },
+  pages: { dashboard: "الرئيسية", gauges: "عداداتي", obd: "اتصال أجهزة العربية", faults: "الأعطال", trips: "الرحلات", map: "الخريطة", notifications: "الإشعارات", maintenance: "الصيانة", fuelLog: "الوقود والمصروفات", analytics: "الإحصائيات", folder: "ملف السيارة", account: "حسابي", sensors: "حساسات العربية", settings: "الإعدادات" },
   dashboardTitle: "مرحباً بك في", heroSub: "لوحة تحكم السيارة الذكية — أفيو 2015", demo: "وضع المحاكاة", running: "المحاكاة تعمل", stopped: "المحاكاة متوقفة", start: "تشغيل المحاكاة", stop: "إيقاف المحاكاة", reset: "إعادة ضبط المحاكاة",
   speed: "السرعة", rpm: "دورات المحرك", fuel: "مستوى الوقود", coolant: "حرارة سائل التبريد", voltage: "جهد البطارية", load: "حمل المحرك", kmh: "km/h", rpmUnit: "RPM", percent: "%", celsius: "°C", volt: "V",
   source: "مصدر السرعة", none: "لا توجد قراءة", estimated: "تقديري", fuelEstimate: "الوقود تقديري حتى دعم PID 012F في مرحلة القراءات الحقيقية.", fuelLow: "مستوى الوقود منخفض",
@@ -22,15 +26,42 @@ const TEXT = {
   bluetoothInfo: "اتصال OBD2 متاح عبر Web Bluetooth في صفحة اتصال أجهزة العربية. يلزم Chrome على Android أو كمبيوتر متوافق، وHTTPS، وضغطة مباشرة من المستخدم.", offlineInfo: "GPS لا يحتاج إلى إنترنت؛ بلاطات الخرائط فقط تحتاج اتصالاً. قد يوقف نظام الهاتف GPS أو Bluetooth عند قفل الشاشة رغم طلب Wake Lock."
 };
 const CONFIG = { tickMs: 1000, healthMs: 30000, storageKey: "chevrolety-settings-v16", fuelCapacity: 45, rpmLimit: 6000 };
-const EMPTY = { speed: null, rpm: null, coolant: null, voltage: null, load: null, throttle: null, iat: null, maf: null, map: null, fuel: null };
-const DEMO_START = { speed: 0, rpm: 850, coolant: 88, voltage: 13.9, load: 18, throttle: 8, iat: 29, maf: 2.4, map: 31, fuel: 72 };
-const state = { page: "dashboard", obdStatus: "disconnected", obdMessage: "لم يتم الاتصال بمحول OBD2 بعد.", running: false, theme: "dark", data: { ...EMPTY }, timer: null, healthTimer: null, healthAt: null, alerts: [], installPrompt: null, installed: false, gpsActive: false, gpsMessage: "", gps: { value: null, source: "none" }, zoomAllowed: false, fuelCapacity: 45, rpmLimit: 6000, sound: false, wakeLock: null, lastTick: Date.now(), distanceResetOpen: false, mapProvider: "google", pos: null, embedAt: 0 };
+const EMPTY = { speed: null, rpm: null, coolant: null, voltage: null, load: null, throttle: null, iat: null, maf: null, map: null, fuel: null, stft: null, ltft: null, o2: null, timing: null };
+const DEMO_START = { speed: 0, rpm: 850, coolant: 88, voltage: 13.9, load: 18, throttle: 8, iat: 29, maf: 2.4, map: 31, fuel: 72, stft: 1.5, ltft: 2.3, o2: 0.45, timing: 12 };
+const state = { page: "dashboard", obdStatus: "disconnected", obdMessage: "لم يتم الاتصال بمحول OBD2 بعد.", running: false, theme: "dark", data: { ...EMPTY }, timer: null, healthTimer: null, healthAt: null, alerts: [], installPrompt: null, installed: false, gpsActive: false, gpsMessage: "", gps: { value: null, source: "none" }, zoomAllowed: false, fuelCapacity: 45, rpmLimit: 6000, sound: false, wakeLock: null, lastTick: Date.now(), distanceResetOpen: false, mapProvider: "google", pos: null, embedAt: 0, simOn: [], sim: {}, simFrozen: false };
 const app = document.getElementById("app");
 const $ = (selector, root = document) => root.querySelector(selector);
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const random = (min, max) => Math.random() * (max - min) + min;
 const fmt = (v, d = 0) => Number.isFinite(v) ? Number(v).toFixed(d) : "--";
 const track = new TripTrack();
+let audioCtx = null;
+function unlockAudio() { try { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; audioCtx ||= new A(); if (audioCtx.state === "suspended") audioCtx.resume(); } catch (_) { /* لا صوت */ } }
+["pointerdown", "keydown", "touchstart"].forEach(ev => window.addEventListener(ev, unlockAudio, { passive: true }));
+function ringTone() {
+  if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+  if (!state.sound || !audioCtx || audioCtx.state !== "running") return;
+  try {
+    [880, 660].forEach((freq, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), at = audioCtx.currentTime + i * 0.22;
+      o.type = "square"; o.frequency.value = freq; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.18, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+      o.connect(g); g.connect(audioCtx.destination); o.start(at); o.stop(at + 0.21);
+    });
+  } catch (_) { /* تجاهل */ }
+}
+const knownAlarms = new Set();
+const alarms = new AlarmEngine({ ring: ringTone, onChange: list => {
+  for (const a of list) if (!knownAlarms.has(a.key + a.at)) { knownAlarms.add(a.key + a.at); logAlert(a.text, a.level); }
+  renderAlarmBar(list);
+} });
+function renderAlarmBar(list = alarms.list()) {
+  const bar = $("#alarm-bar"); if (!bar) return;
+  if (!list.length) { bar.hidden = true; bar.innerHTML = ""; return; }
+  bar.hidden = false;
+  bar.className = `alarm-bar ${list.some(a => a.level === "danger") ? "danger" : "warn"} ${alarms.ringing ? "ringing" : ""}`;
+  bar.innerHTML = `<div class="alarm-text">${list.map(a => `<div class="alarm-item">${icon("alert", 18)}<span>${escapeHTML(a.text)}</span></div>`).join("")}</div>${alarms.ringing ? `<button class="btn primary alarm-ack" type="button" data-action="alarm-ack">تمام — إيقاف الرنين</button>` : `<small class="alarm-quiet">تم إيقاف الرنين — التنبيه باقٍ لحد ما القراءة ترجع طبيعية</small>`}`;
+}
+function logAlert(message, severity = "warn") { state.alerts.unshift({ message, severity, at: Date.now() }); state.alerts = state.alerts.slice(0, 50); }
 const obdSpeed = new ObdSpeedChannel(); // مصدر العداد الرئيسي: OBD-II فقط
 // العداد الرئيسي: OBD الحي، أو المحاكاة الصريحة، أو لا شيء. لا يقرأ GPS إطلاقاً.
 function mainSpeed() {
@@ -44,7 +75,7 @@ const statusLabel = () => state.live ? "متصل بالسيارة" : state.runni
 let liveStop = null;
 function goLive() {
   if (liveStop) return;
-  if (state.running) stopDemo(true);
+  if (state.running) stopDemo(true); alarms.clearAll();
   state.live = true; state.fuelReal = false; state.data = { ...EMPTY }; obdSpeed.reset(); requestWakeLock();
   liveStop = startLive(obd, {
     onData: v => {
@@ -73,7 +104,7 @@ function loadSettings() {
     if (["dark", "light"].includes(saved.theme)) state.theme = saved.theme;
     if (Number.isFinite(saved.fuelCapacity)) state.fuelCapacity = clamp(saved.fuelCapacity, 20, 100);
     if (Number.isFinite(saved.rpmLimit)) state.rpmLimit = clamp(saved.rpmLimit, 3500, 8000);
-    state.sound = !!saved.sound; state.zoomAllowed = !!saved.zoomAllowed;
+    state.sound = saved.sound !== false; state.zoomAllowed = !!saved.zoomAllowed;
     if (["waze", "google"].includes(saved.mapProvider)) state.mapProvider = saved.mapProvider;
   } catch (error) { console.warn("Settings load failed", error); }
 }
@@ -87,7 +118,7 @@ function header() {
 }
 const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 function drawer() {
-  const items = Object.entries(TEXT.pages).map(([id, label]) => `<button class="drawer-link" type="button" data-page="${id}" aria-current="${state.page === id ? "page" : "false"}"><span class="nav-icon">${icon(({ dashboard: "home", gauges: "gauge", obd: "bluetooth", map: "map", faults: "alert", trips: "route", notifications: "bell", maintenance: "wrench", fuelLog: "fuel", analytics: "chart", folder: "folder", settings: "settings" })[id])}</span><span>${label}</span>${id === "obd" && obd.connected ? `<span class="connection-dot" aria-label="متصل"></span>` : ""}</button>`).join("");
+  const items = Object.entries(TEXT.pages).map(([id, label]) => `<button class="drawer-link" type="button" data-page="${id}" aria-current="${state.page === id ? "page" : "false"}"><span class="nav-icon">${icon(({ dashboard: "home", gauges: "gauge", obd: "bluetooth", map: "map", faults: "alert", trips: "route", notifications: "bell", maintenance: "wrench", fuelLog: "fuel", analytics: "chart", folder: "folder", account: "user", sensors: "sensor", settings: "settings" })[id])}</span><span>${label}</span>${id === "obd" && obd.connected ? `<span class="connection-dot" aria-label="متصل"></span>` : ""}</button>`).join("");
   return `<div class="drawer-backdrop" data-action="drawer-close" aria-hidden="true"></div><aside class="drawer" id="app-drawer" role="dialog" aria-modal="true" aria-label="${TEXT.menu}" aria-hidden="true" inert><div class="drawer-head"><div class="drawer-brand"><img src="./logo.png" alt="">${TEXT.brand}</div><button class="icon-btn" data-action="drawer-close" aria-label="${TEXT.close}">${icon("close")}</button></div><nav class="drawer-nav" aria-label="${TEXT.menu}">${items}<button class="drawer-link install-link" id="install-link" type="button" data-action="install-app" ${isStandalone() ? "hidden" : ""}><span class="nav-icon">${icon("download", 22)}</span><span>تنزيل الموقع</span></button></nav><div class="drawer-foot">${TEXT.bluetoothInfo}<br>${TEXT.offlineInfo}</div></aside>`;
 }
 function dashboardPage() {
@@ -97,12 +128,16 @@ function dashboardPage() {
   <div class="metrics-strip">${tile(TEXT.speed, "speed", `${sp === null ? "--" : fmt(sp)} ${TEXT.kmh}`, "gauge")}${tile(TEXT.rpm, "rpm", `${fmt(d.rpm)} RPM`, "gauge")}${tile(TEXT.coolant, "coolant", `${fmt(d.coolant)} ${TEXT.celsius}`, "thermo")}${tile(TEXT.fuel, "fuel", `${fmt(d.fuel)}%`, "fuel")}${tile(TEXT.voltage, "voltage", `${fmt(d.voltage, 1)} ${TEXT.volt}`, "bolt")}</div>
   <div class="button-row home-actions"><button class="btn primary" data-page="gauges">${icon("gauge", 18)} <span>${TEXT.pages.gauges}</span></button><button class="btn" data-action="drawer-open">${icon("menu", 18)} <span>كل الأقسام</span></button></div>`;
 }
+const SENSORS = RULES.map(r => ({ key: r.key, label: r.label, unit: r.unit, d: ["voltage", "o2", "maf"].includes(r.key) ? 2 : ["stft", "ltft", "timing"].includes(r.key) ? 1 : 0 }));
+function sensorsPanel() {
+  return `<section class="panel" style="margin-top:15px"><div class="panel-head"><h3>قراءات الحساسات</h3><span class="pill">تنبيه تلقائي</span></div><div class="info-list">${SENSORS.map(s => `<div class="info-row${alarms.active.has(s.key) ? " is-alarm" : ""}"><span>${s.label}</span><strong id="sv-${s.key}" dir="ltr">--</strong></div>`).join("")}</div><p class="subtle">لو أي قراءة خرجت عن الحدود الطبيعية يرنّ التنبيه لحد ما تضغط «تمام».</p></section>`;
+}
 function gaugesPage() {
   const d = state.data, ms = mainSpeed();
   const obdLabel = ({ live: "متصل — قراءة حية", stale: "انقطعت القراءة", none: "غير متصل", demo: "محاكاة" })[ms.status];
   return `${heading(TEXT.pages.gauges, "العداد الرئيسي يقرأ من OBD-II فقط. عداد GPS الصغير موجود في صفحة الخريطة.", state.running ? "محاكاة" : "")}<div class="gauges-stack">${renderGaugeCard({ id: "speed", title: TEXT.speed, max: 220, unit: TEXT.kmh, value: ms.value, color: "#36a9ff", type: "speed" })}${renderGaugeCard({ id: "rpm", title: TEXT.rpm, max: 8000, unit: TEXT.rpmUnit, value: d.rpm, color: "#f4b638", type: "rpm", redline: state.rpmLimit })}${renderGaugeCard({ id: "fuel", title: TEXT.fuel, max: 100, unit: "%", value: d.fuel, color: "#39d56b", type: "fuel" })}</div>
   <section class="panel distance-panel"><div class="panel-head"><h2>المسافة المقطوعة</h2><span class="pill" id="distance-state">${distance.data.active ? "جارٍ الحساب..." : "متوقف"}</span></div><div class="distance-main"><strong id="distance-km">${fmt(distance.getBestDistance().km, 2)}</strong><span>km</span></div><div class="distance-stats"><div><small>مدة الرحلة</small><strong id="distance-duration">00:00:00</strong></div><div><small>متوسط السرعة</small><strong id="distance-average">-- km/h</strong></div></div><p class="subtle distance-source" id="distance-source">${distance.getBestDistance().source}</p><div class="distance-actions"><button class="btn primary" id="distance-toggle" data-action="distance-toggle">${distance.data.active ? "إيقاف مؤقت" : "ابدأ الحساب"}</button><button class="btn danger-outline" data-action="distance-reset">تصفير</button></div><p class="subtle">المسافة تُحسب من GPS الموبايل (عداد الرحلة)، وهي مستقلة عن العداد الرئيسي. تُشغَّل GPS من صفحة الخريطة أو عند بدء الرحلة.</p></section>
-  <section class="panel" style="margin-top:15px"><div class="panel-head"><h3>${TEXT.source}</h3><span class="tag" id="speed-source">OBD-II</span></div><div class="info-row"><span>حالة OBD-II</span><strong id="obd-speed-state">${obdLabel}</strong></div><div class="info-row"><span>حالة GPS (للخريطة فقط)</span><strong id="gps-state">${state.gpsActive ? "يعمل" : "متوقف"}</strong></div><div class="info-row"><span>الوقود</span><strong id="fuel-state">${state.live && state.fuelReal ? "قراءة PID 012F" : "لا توجد قراءة"}</strong></div></section>`;
+  <section class="panel" style="margin-top:15px"><div class="panel-head"><h3>${TEXT.source}</h3><span class="tag" id="speed-source">OBD-II</span></div><div class="info-row"><span>حالة OBD-II</span><strong id="obd-speed-state">${obdLabel}</strong></div><div class="info-row"><span>حالة GPS (للخريطة فقط)</span><strong id="gps-state">${state.gpsActive ? "يعمل" : "متوقف"}</strong></div><div class="info-row"><span>الوقود</span><strong id="fuel-state">${state.live && state.fuelReal ? "قراءة PID 012F" : "لا توجد قراءة"}</strong></div></section>${sensorsPanel()}`;
 }
 function obdPage() {
   const snap = obd.snapshot();
@@ -224,18 +259,21 @@ function navigateTo() {
 }
 function faultsPage() { return `${heading(TEXT.faultsTitle, TEXT.faultsDesc)}<div class="grid"><section class="panel span-6 empty-state"><div><div class="big-icon">${icon("alert", 44)}</div><h3>${TEXT.faultsEmpty}</h3><p>قراءة DTC غير متاحة قبل اتصال OBD2 في المراحل التالية.</p></div></section><section class="panel span-6"><div class="panel-head"><h3>${TEXT.alerts}</h3></div><div class="info-list">${state.alerts.length ? state.alerts.map(a => `<div class="info-row"><span>${dateTime24(a.at)}</span><strong>${a.message}</strong></div>`).join("") : `<p class="subtle">${TEXT.noAlerts}</p>`}</div></section></div>`; }
 function tripsPage() { return `${heading(TEXT.tripsTitle, "مسارك ومسافتك من GPS الموبايل.")}${tripPanel()}`; }
-function settingsPage() { return `${heading(TEXT.settingsTitle, "اضبط سلوك العدادات والتنبيهات.")}<div class="grid"><section class="panel span-6"><div class="panel-head"><h3>${TEXT.appearance}</h3></div><div class="setting-row"><span>${state.theme === "dark" ? TEXT.themeDark : TEXT.themeLight}</span><button class="btn" data-action="theme">تبديل المظهر</button></div><label class="setting-row"><span>${TEXT.sound}</span><input type="checkbox" data-setting="sound" ${state.sound ? "checked" : ""}></label><label class="setting-row"><span>السماح بالتكبير (لإمكانية الوصول)</span><input type="checkbox" data-setting="zoom" ${state.zoomAllowed ? "checked" : ""}></label></section><section class="panel span-6"><div class="panel-head"><h3>معايرة العدادات</h3></div><label class="setting-row"><span>${TEXT.capacity}</span><input class="field" type="number" min="20" max="100" step="1" data-setting="capacity" value="${state.fuelCapacity}"></label><label class="setting-row"><span>${TEXT.rpmLimit}</span><input class="field" type="number" min="3500" max="8000" step="100" data-setting="rpmLimit" value="${state.rpmLimit}"></label></section><section class="panel span-6"><div class="panel-head"><h3>${TEXT.simulator}</h3></div><p class="subtle">${TEXT.simulatorDesc}</p><div class="button-row"><button class="btn primary" data-action="toggle-demo">${state.running ? TEXT.stop : TEXT.start}</button><button class="btn" data-action="reset">${TEXT.reset}</button></div></section><section class="panel span-6"><div class="panel-head"><h3>${TEXT.about}</h3></div><p class="subtle">${TEXT.aboutDesc}</p><p class="subtle">${TEXT.bluetoothInfo}</p><p class="subtle">${TEXT.installHelp}</p><strong>${TEXT.version}</strong><button class="btn ${isStandalone() ? "install-hidden" : ""}" id="install-button" data-action="install-app">${icon("download", 18)} <span>${TEXT.install}</span></button></section></div>`; }
-const views = { dashboard: dashboardPage, gauges: gaugesPage, obd: obdPage, map: mapPage, faults: faultsPage, trips: tripsPage, settings: settingsPage, notifications: () => mods.notificationsPage(state.alerts, dateTime24), maintenance: mods.maintPage, fuelLog: mods.fuelPage, analytics: mods.analyticsPage, folder: mods.folderPage };
+function settingsPage() { return `${heading(TEXT.settingsTitle, "اضبط سلوك العدادات والتنبيهات.")}<div class="grid"><section class="panel span-6"><div class="panel-head"><h3>${TEXT.appearance}</h3></div><div class="setting-row"><span>${state.theme === "dark" ? TEXT.themeDark : TEXT.themeLight}</span><button class="btn" data-action="theme">تبديل المظهر</button></div><label class="setting-row"><span>رنين تنبيهات الحساسات</span><input type="checkbox" data-setting="sound" ${state.sound ? "checked" : ""}></label><div class="setting-row"><span>اختبار الرنين</span><button class="btn" data-action="alarm-test">تجربة تنبيه</button></div><label class="setting-row"><span>السماح بالتكبير (لإمكانية الوصول)</span><input type="checkbox" data-setting="zoom" ${state.zoomAllowed ? "checked" : ""}></label></section><section class="panel span-6"><div class="panel-head"><h3>معايرة العدادات</h3></div><label class="setting-row"><span>${TEXT.capacity}</span><input class="field" type="number" min="20" max="100" step="1" data-setting="capacity" value="${state.fuelCapacity}"></label><label class="setting-row"><span>${TEXT.rpmLimit}</span><input class="field" type="number" min="3500" max="8000" step="100" data-setting="rpmLimit" value="${state.rpmLimit}"></label></section><section class="panel span-6"><div class="panel-head"><h3>${TEXT.simulator}</h3></div><p class="subtle">${TEXT.simulatorDesc}</p><div class="button-row"><button class="btn primary" data-action="toggle-demo">${state.running ? TEXT.stop : TEXT.start}</button><button class="btn" data-action="reset">${TEXT.reset}</button></div></section><section class="panel span-6"><div class="panel-head"><h3>${TEXT.about}</h3></div><p class="subtle">${TEXT.aboutDesc}</p><p class="subtle">${TEXT.bluetoothInfo}</p><p class="subtle">${TEXT.installHelp}</p><strong>${TEXT.version}</strong><button class="btn ${isStandalone() ? "install-hidden" : ""}" id="install-button" data-action="install-app">${icon("download", 18)} <span>${TEXT.install}</span></button></section>${simPanel(state.simOn)}</div>`; }
+const views = { dashboard: dashboardPage, gauges: gaugesPage, obd: obdPage, map: mapPage, faults: faultsPage, trips: tripsPage, settings: settingsPage, notifications: () => mods.notificationsPage(state.alerts, dateTime24), maintenance: mods.maintPage, fuelLog: mods.fuelPage, analytics: mods.analyticsPage, folder: mods.folderPage, account: accountPage, sensors: sensorsPage };
 function renderPage() {
   const main = $("main");
-  if (main) main.innerHTML = (views[state.page] || dashboardPage)();
+  if (main) {
+    try { main.innerHTML = (views[state.page] || dashboardPage)(); }
+    catch (error) { console.error("Page render failed", error); main.innerHTML = `<section class="panel empty-state"><div><h3>حصلت مشكلة في عرض الصفحة دي</h3><p>بياناتك سليمة. ارجع للرئيسية.</p><div class="button-row"><button class="btn primary" data-page="dashboard">الرئيسية</button></div></div></section>`; }
+  }
   document.querySelectorAll(".drawer-link").forEach(button => button.setAttribute("aria-current", button.dataset.page === state.page ? "page" : "false"));
   updateLiveValues();
   updateDistanceUI(distance.snapshot ? distance.snapshot() : { ...distance.data, best: distance.getBestDistance(), durationMs: distance.getDurationMs() });
 }
 function renderShell() {
   paintTheme(); paintZoom();
-  app.innerHTML = `<div class="app-shell">${header()}<main></main><footer class="footer">${TEXT.footer}</footer>${drawer()}<div class="toast-wrap" id="toast-wrap" aria-live="polite"></div><div class="confirm-layer" id="install-help" hidden><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="install-help-title"><h2 id="install-help-title"></h2><ol class="install-steps" id="install-help-steps"></ol><div class="button-row"><button class="btn primary" data-action="install-help-close">حسناً</button></div></section></div><div class="confirm-layer" id="distance-confirm" hidden><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="distance-confirm-title"><h2 id="distance-confirm-title">تصفير المسافة؟</h2><p>سيتم حذف المسافة والمدة المحفوظتين لهذا العداد. لا يمكن التراجع عن ذلك.</p><div class="button-row"><button class="btn danger" data-action="distance-reset-confirm">نعم، صفّر العداد</button><button class="btn" data-action="distance-reset-cancel">إلغاء</button></div></section></div></div>`;
+  app.innerHTML = `<div class="app-shell">${header()}<div class="alarm-bar" id="alarm-bar" role="alert" hidden></div><main></main><footer class="footer">${TEXT.footer}</footer>${drawer()}<div class="toast-wrap" id="toast-wrap" aria-live="polite"></div><div class="confirm-layer" id="install-help" hidden><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="install-help-title"><h2 id="install-help-title"></h2><ol class="install-steps" id="install-help-steps"></ol><div class="button-row"><button class="btn primary" data-action="install-help-close">حسناً</button></div></section></div><div class="confirm-layer" id="distance-confirm" hidden><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="distance-confirm-title"><h2 id="distance-confirm-title">تصفير المسافة؟</h2><p>سيتم حذف المسافة والمدة المحفوظتين لهذا العداد. لا يمكن التراجع عن ذلك.</p><div class="button-row"><button class="btn danger" data-action="distance-reset-confirm">نعم، صفّر العداد</button><button class="btn" data-action="distance-reset-cancel">إلغاء</button></div></section></div></div>`;
   renderPage(); app.setAttribute("aria-busy", "false");
 }
 function toast(message, ms = 4000) { const wrap = $("#toast-wrap"); if (!wrap) return; while (wrap.children.length >= 3) wrap.firstChild.remove(); const node = document.createElement("div"); node.className = "toast"; node.setAttribute("role", "status"); node.textContent = message; wrap.append(node); setTimeout(() => node.remove(), ms); }
@@ -260,6 +298,8 @@ function onPosition(position) {
 }
 function updateLiveValues() {
   const d = state.data, ms = mainSpeed();
+  alarms.evaluate({ ...d, speed: ms.value, rpmLimit: state.rpmLimit });
+  for (const s of SENSORS) { const n = $(`#sv-${s.key}`); if (!n) continue; const val = s.key === "speed" ? ms.value : d[s.key]; n.textContent = val == null ? "--" : `${fmt(val, s.d)} ${s.unit}`; n.closest(".info-row")?.classList.toggle("is-alarm", alarms.active.has(s.key)); }
   const set = (selector, value) => { const node = $(selector); if (node && node.textContent !== value) node.textContent = value; };
   set('[data-value="speed"]', `${ms.value === null ? "--" : fmt(ms.value)} ${TEXT.kmh}`);
   set('[data-value="rpm"]', `${fmt(d.rpm)} RPM`);
@@ -274,7 +314,7 @@ function updateLiveValues() {
   const dot = $(".status .dot"); if (dot) dot.classList.toggle("demo", state.running || state.live);
 }
 function tick() {
-  if (!state.running) return;
+  if (!state.running || state.simFrozen) return;
   const d = state.data;
   if (d.speed === null) Object.assign(d, DEMO_START);
   d.speed = clamp(d.speed + random(-6, 8), 0, 145);
@@ -286,15 +326,34 @@ function tick() {
   d.iat = clamp(d.iat + random(-.12, .12), 24, 45);
   d.maf = clamp(d.rpm * d.load * .00042, 1, 25);
   d.map = clamp(24 + d.load * .72, 20, 95);
+  d.stft = clamp(d.stft + random(-.4, .4), -8, 8); d.ltft = clamp(d.ltft + random(-.1, .1), -6, 6);
+  d.o2 = clamp(.45 + Math.sin(Date.now() / 700) * .35, .1, .9); d.timing = clamp(10 + d.rpm / 280, 5, 38);
   const litersPerHour = clamp(d.maf * .28, .4, 7);
   d.fuel = clamp(d.fuel - (litersPerHour / state.fuelCapacity) * 100 / 3600, 0, 100);
+  Object.assign(d, state.sim); // قيم اختبارات المحاكاة (لو شغّال اختبار)
   if (d.fuel < 8 && Math.random() < .03) pushAlert(TEXT.fuelLow, "warn");
   state.lastTick = Date.now();
   updateLiveValues();
 }
 function startDemo() { if (state.running) return; if (state.live) { toast("المحاكاة لا تعمل أثناء الاتصال بالسيارة."); return; } state.running = true; state.data = { ...DEMO_START }; state.lastTick = Date.now(); requestWakeLock(); healthCheck(); toast(TEXT.started); updateLiveValues(); refreshDemoUI(); }
-function stopDemo(silent = false) { if (!state.running) return; state.running = false; state.data = { ...EMPTY }; updateLiveValues(); if (!silent) { toast(TEXT.stoppedToast); refreshDemoUI(); } }
+function stopDemo(silent = false) { if (!state.running) return; state.running = false; state.simOn = []; state.sim = {}; state.simFrozen = false; state.data = { ...EMPTY }; updateLiveValues(); if (!silent) { toast(TEXT.stoppedToast); refreshDemoUI(); } }
 function refreshDemoUI() { if (state.page === "settings" || state.page === "gauges") renderPage(); }
+function simRecompute() {
+  state.sim = {}; state.simFrozen = false;
+  for (const id of state.simOn) { const sc = SCENARIOS.find(x => x.id === id); if (!sc) continue; if (sc.frozen) state.simFrozen = true; else Object.assign(state.sim, typeof sc.effect === "function" ? sc.effect(state) : sc.effect); }
+  if (state.running) { Object.assign(state.data, state.sim); updateLiveValues(); }
+}
+function simToggle(id) {
+  const sc = SCENARIOS.find(x => x.id === id); if (!sc) return;
+  if (state.live) { toast("الاختبارات مش بتشتغل وأنت متصل بالعربية."); return; }
+  if (!state.running) startDemo();
+  const on = state.simOn.includes(id);
+  state.simOn = on ? state.simOn.filter(x => x !== id) : [...state.simOn, id];
+  simRecompute();
+  if (!on && sc.frozen) setTimeout(healthCheck, 5000);
+  toast(on ? `اتقفل اختبار: ${sc.title}` : `اشتغل اختبار: ${sc.title}`); renderPage();
+}
+function simOff() { state.simOn = []; simRecompute(); alarms.clearAll(); toast("اتقفلت كل الاختبارات."); renderPage(); }
 function resetDemo() { state.data = state.running ? { ...DEMO_START } : { ...EMPTY }; updateLiveValues(); toast(TEXT.resetToast); }
 function pushAlert(message, severity = "warn") { state.alerts.unshift({ message, severity, at: Date.now() }); state.alerts = state.alerts.slice(0, 50); toast(message); if (navigator.vibrate) navigator.vibrate(severity === "danger" ? [180, 80, 180] : 100); if (state.sound) playAlertTone(); }
 function playAlertTone() { try { const Audio = window.AudioContext || window.webkitAudioContext; if (!Audio) return; const context = new Audio(), oscillator = context.createOscillator(), gain = context.createGain(); oscillator.frequency.value = 740; gain.gain.value = .035; oscillator.connect(gain); gain.connect(context.destination); oscillator.start(); oscillator.stop(context.currentTime + .18); oscillator.onended = () => context.close(); } catch (error) { console.warn("Audio alert unavailable", error); } }
@@ -318,9 +377,6 @@ function healthCheck() {
   if (status) { status.textContent = label; status.className = `health-status ${severity === "good" ? "" : severity}`; }
   if (reason) reason.textContent = reasons.join(" • ") || TEXT.healthReason;
   if (last) last.textContent = time24(state.healthAt);
-  const sig = reasons.join("|");
-  if (severity !== "good" && sig !== state.lastHealthSig) pushAlert(`${TEXT.healthAlert}: ${reasons.join("، ")}`, severity);
-  state.lastHealthSig = severity === "good" ? "" : sig;
   updateLiveValues();
 }
 function time24(timestamp) { return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(timestamp)); }
@@ -416,6 +472,8 @@ app.addEventListener("click", event => {
   else if (action === "gps-toggle") toggleGPS();
   else if (action === "install" || action === "install-app") installApp();
   else if (action === "install-help-close") hideInstallHelp();
+  else if (action === "alarm-ack") { alarms.ack(); }
+  else if (action === "alarm-test") { unlockAudio(); alarms.test(); }
   else if (action === "distance-toggle") toggleDistance();
   else if (action === "distance-reset") showDistanceConfirm();
   else if (action === "distance-reset-cancel") hideDistanceConfirm();
@@ -426,6 +484,9 @@ app.addEventListener("click", event => {
   else if (action === "trip-reset") { distance.reset(); track.reset(); renderPage(); toast("تم مسح الرحلة."); }
   else if (action === "obd-connect") connectOBD();
   else if (action === "obd-disconnect") disconnectOBD();
+  else if (action === "account-save") accountSave(toast);
+  else if (action === "sim-toggle") simToggle(event.target.closest("[data-sim]").dataset.sim);
+  else if (action === "sim-off") simOff();
 });
 app.addEventListener("change", event => { if (event.target.matches("[data-setting]")) updateSettings(event.target); });
 window.addEventListener("keydown", event => { if (event.key === "Escape") { closeDrawer(); hideDistanceConfirm(); hideInstallHelp(); } });
@@ -442,6 +503,7 @@ state.healthTimer = setInterval(healthCheck, CONFIG.healthMs);
 state.speedTimer = setInterval(() => { fusion.reconcile(); if (document.visibilityState === "visible") updateLiveValues(); }, 1000); // كشف انقطاع GPS/OBD
 state.distanceUiTimer = setInterval(() => { if (state.page === "map" || state.page === "trips") updateTripStats(); if (state.page === "gauges") updateDistanceUI({ ...distance.data, best: distance.getBestDistance(), durationMs: distance.getDurationMs() }); }, 1000);
 setTimeout(healthCheck, 1000);
+startAccountSync();
 updateInstallButton();
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(error => console.warn("Service worker registration failed", error));
 

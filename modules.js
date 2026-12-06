@@ -10,9 +10,24 @@ const today = () => new Date().toISOString().slice(0, 10);
 const num = v => { const n = parseFloat(String(v).replace(",", ".")); return Number.isFinite(n) ? n : null; };
 const money = n => (Math.round(n * 100) / 100).toLocaleString("en-US");
 
+const isObj = v => v && typeof v === "object" && !Array.isArray(v);
+const D = v => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) ? v : "";
+const N = v => Number.isFinite(v) ? v : 0;
+const NN = v => Number.isFinite(v) ? v : null;
+const S = (v, n = 80) => typeof v === "string" ? v.slice(0, n) : "";
+const CLEAN = { // أي بيان تالف أو شكله غلط يتشال بدل ما يبوّظ الصفحة
+  fuel: e => D(e.date) ? { date: D(e.date), liters: N(e.liters), price: N(e.price), cost: N(e.cost), odo: NN(e.odo) } : null,
+  expenses: e => D(e.date) ? { date: D(e.date), type: S(e.type, 40), amount: N(e.amount), note: S(e.note) } : null,
+  maint: e => D(e.date) ? { date: D(e.date), type: S(e.type, 40), odo: NN(e.odo), cost: N(e.cost), nextKm: NN(e.nextKm), nextDate: D(e.nextDate) } : null,
+  docs: e => ({ name: S(e.name, 50), expiry: D(e.expiry), note: S(e.note) })
+};
 export function load() {
-  try { const d = JSON.parse(localStorage.getItem(KEY) || "{}"); return { ...DEFAULTS, ...d, car: d.car && typeof d.car === "object" ? d.car : {} }; }
-  catch { return { ...DEFAULTS, car: {} }; }
+  let d = {};
+  try { const p = JSON.parse(localStorage.getItem(KEY) || "{}"); if (isObj(p)) d = p; } catch { /* بيانات تالفة */ }
+  const out = { fuel: [], expenses: [], maint: [], docs: [], car: {} };
+  for (const k of Object.keys(CLEAN)) if (Array.isArray(d[k])) out[k] = d[k].filter(isObj).map(CLEAN[k]).filter(Boolean);
+  if (isObj(d.car)) for (const [k, v] of Object.entries(d.car)) out.car[k] = S(v, 40);
+  return out;
 }
 function save(d) { try { localStorage.setItem(KEY, JSON.stringify(d)); return true; } catch { return false; } }
 
