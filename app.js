@@ -9,7 +9,7 @@ import { icon } from "./icons.js";
 import { OBDConnection } from "./obd-ble.js";
 import { TripTrack, PROVIDERS, embedUrl, openUrl, navigateUrl, meters } from "./map-trip.js";
 import { accountPage, accountSave, startAccountSync } from "./account.js";
-import { sensorsPage } from "./sensors.js";
+import { sensorsPage, updateSensorValues } from "./sensors.js";
 import { SCENARIOS, simPanel } from "./sim-tests.js";
 
 const TEXT = {
@@ -300,6 +300,7 @@ function updateLiveValues() {
   const d = state.data, ms = mainSpeed();
   alarms.evaluate({ ...d, speed: ms.value, rpmLimit: state.rpmLimit });
   for (const s of SENSORS) { const n = $(`#sv-${s.key}`); if (!n) continue; const val = s.key === "speed" ? ms.value : d[s.key]; n.textContent = val == null ? "--" : `${fmt(val, s.d)} ${s.unit}`; n.closest(".info-row")?.classList.toggle("is-alarm", alarms.active.has(s.key)); }
+  updateSensorValues(d, ms.value, alarms.active);
   const set = (selector, value) => { const node = $(selector); if (node && node.textContent !== value) node.textContent = value; };
   set('[data-value="speed"]', `${ms.value === null ? "--" : fmt(ms.value)} ${TEXT.kmh}`);
   set('[data-value="rpm"]', `${fmt(d.rpm)} RPM`);

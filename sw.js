@@ -3,11 +3,11 @@
    - الكود (HTML/JS/CSS/manifest): الشبكة أولاً مع رجوع للكاش دون اتصال، فيصل التحديث فور النشر.
    - الصور والأيقونات: الشبكة أولاً أيضاً (حتى لا تبقى صورة قديمة أو فاضية في الكاش).
    غيّر CACHE_VERSION عند كل إصدار لتنظيف الكاش القديم. */
-const CACHE_VERSION = "4.0.5";
+const CACHE_VERSION = "4.0.7";
 const CACHE_NAME = `chevrolety-shell-v${CACHE_VERSION}`;
 const APP_SHELL = [
   "./", "./index.html", "./style.css", "./app.js", "./speed-fusion.js", "./speed-sources.js",
-  "./gauges.js", "./distance-tracker.js", "./icons.js", "./obd-ble.js", "./modules.js", "./obd-live.js", "./alarms.js", "./map-trip.js", "./account.js", "./sensors.js", "./sim-tests.js",
+  "./gauges.js", "./distance-tracker.js", "./icons.js", "./obd-ble.js", "./modules.js", "./obd-live.js", "./alarms.js", "./map-trip.js", "./account.js", "./sensors.js", "./sim-tests.js", "./sensor-icons.js",
   "./manifest.json", "./logo.png", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png",
   "./car-night.jpg", "./car-day.jpg"
 ];

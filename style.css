@@ -415,3 +415,7 @@ body.light .alarm-bar.danger{background:#ffe0e3;color:#6b0f1a}
 .sim-row{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}
 .sim-row .btn{justify-content:flex-start;width:100%}
 .sim-row small{color:var(--muted);line-height:1.6}
+.sensor-vals{margin-inline-start:auto;display:grid;gap:2px;text-align:end;flex:none}
+.sensor-vals b{font-size:15px;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sensor-row.is-alarm{background:#ff4d5c1f;border-color:var(--red)}
+.sensor-row.is-alarm .sensor-vals b{color:var(--red)}
